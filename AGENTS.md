@@ -6,6 +6,12 @@ When updating/syncing/merging/porting code from the upstream source repository (
 
 DO NOT send optional commentary
 
+## Upstream Merge Workflow
+
+1. Use a three-way merge for the upstream release. Accept cleanly merged code directly, subject to the governance-file rule above.
+2. Resolve code conflicts using the upstream version as the baseline. Reapply each OPCLink extension individually against the upstream interfaces and behavior.
+3. Verify each restored extension and run regression smoke tests before integrating the merge into the local main branch.
+
 ## Overview
 
 This is an AI API gateway/proxy built with Go. It aggregates 40+ upstream AI providers (OpenAI, Claude, Gemini, Azure, AWS Bedrock, etc.) behind a unified API, with user management, billing, rate limiting, and an admin dashboard.
