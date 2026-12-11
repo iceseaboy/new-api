@@ -428,6 +428,9 @@ func updatePricing() {
 				usageModel = target.Declared
 			}
 		}
+		if pricing.BillingMode == billing_setting.BillingModeTieredExpr {
+			pricing.BillingUsageSchema = billing_setting.NativeTaskUsageSchema(model)
+		}
 		if ok && plugin != nil {
 			usageSchema, usageExamples := plugin.Meta.UsageForModel(usageModel)
 			pricing.BillingUsageSchema = jsplugin.CloneUsageSchema(usageSchema)

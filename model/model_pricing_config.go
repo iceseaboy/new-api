@@ -280,6 +280,7 @@ func GetModelPricingSnapshot(names []string) (*ModelPricingSnapshot, error) {
 			ModelPricingDescription: ModelPricingDescription{Effective: effectiveModelPricing(values, name)}}
 		entry.CacheWriteMode = ResolveCacheWriteMode(name, configured)
 		entry.BillingDetails = ResolveLegacyBillingDetails(name, entry.Effective, configured)
+		entry.UsageSchema = billing_setting.NativeTaskUsageSchema(name)
 		if plugin, ok := generation.GetByModel(name); ok {
 			entry.UsageSchema, _ = plugin.Meta.UsageForModel(name)
 		} else if target, ok := ResolveTaskModelAlias(generation, name); ok {
@@ -601,6 +602,8 @@ func validateModelPricing(name string, values, previous PricingValues) error {
 					schema, _ := plugin.Meta.UsageForModel(target.Declared)
 					err = billing_setting.SmokeTestTaskExpr(expression, schema)
 				}
+			} else if schema := billing_setting.NativeTaskUsageSchema(name); schema != nil {
+				err = billing_setting.SmokeTestTaskExpr(expression, schema)
 			} else if !unchanged || len(billingexpr.UsedUsageKeys(expression)) == 0 {
 				err = billing_setting.SmokeTestExpr(expression)
 			}

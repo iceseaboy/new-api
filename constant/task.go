@@ -7,6 +7,9 @@ const (
 	TaskPlatformMidjourney              = "mj"
 )
 
+// HappyWanModel identifies the standard Beijing Bailian video model.
+const HappyWanModel = "happywan"
+
 const (
 	TaskActionImageToVideo     = "image_to_video"
 	TaskActionTextToVideo      = "text_to_video"

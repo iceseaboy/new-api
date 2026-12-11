@@ -1,6 +1,9 @@
 package ali
 
+import "github.com/QuantumNous/new-api/constant"
+
 var ModelList = []string{
+	constant.HappyWanModel,
 	"wan2.7-i2v",                      // 万相2.7图生视频（新input.media协议）
 	"wan2.7-t2v",                      // 万相2.7文生视频
 	"wan2.5-i2v-preview",              // 万相2.5 preview（有声视频）推荐

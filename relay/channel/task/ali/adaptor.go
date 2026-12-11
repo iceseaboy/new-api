@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	taskdto "github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/model"
@@ -85,6 +86,8 @@ type AliVideoOutput struct {
 	OrigPrompt    string `json:"orig_prompt,omitempty"`
 	ActualPrompt  string `json:"actual_prompt,omitempty"`
 	VideoURL      string `json:"video_url,omitempty"`
+	LastFrameURL  string `json:"last_frame_url,omitempty"`
+	OutputFormat  string `json:"output_format,omitempty"`
 	Code          string `json:"code,omitempty"`
 	Message       string `json:"message,omitempty"`
 }
@@ -129,6 +132,7 @@ type TaskAdaptor struct {
 	ChannelType int
 	apiKey      string
 	baseURL     string
+	happyWan    *happyWanRequest
 }
 
 func (a *TaskAdaptor) Init(info *relaycommon.RelayInfo) {
@@ -138,6 +142,14 @@ func (a *TaskAdaptor) Init(info *relaycommon.RelayInfo) {
 }
 
 func (a *TaskAdaptor) ValidateRequestAndSetAction(c *gin.Context, info *relaycommon.RelayInfo) (taskErr *taskdto.TaskError) {
+	if firstNonEmpty(info.UpstreamModelName, info.OriginModelName) == constant.HappyWanModel {
+		request, err := parseHappyWanRequest(c, info)
+		if err != nil {
+			return service.TaskErrorWrapperLocal(err, "invalid_request", http.StatusBadRequest)
+		}
+		a.happyWan = request
+		return nil
+	}
 	// ValidateMultipartDirect 负责解析并将原始 TaskSubmitReq 存入 context
 	return relaycommon.ValidateMultipartDirect(c, info)
 }
@@ -150,11 +162,26 @@ func (a *TaskAdaptor) BuildRequestURL(info *relaycommon.RelayInfo) (string, erro
 func (a *TaskAdaptor) BuildRequestHeader(c *gin.Context, req *http.Request, info *relaycommon.RelayInfo) error {
 	req.Header.Set("Authorization", "Bearer "+a.apiKey)
 	req.Header.Set("Content-Type", "application/json")
+	if a.happyWan != nil {
+		for _, media := range a.happyWan.Input.Media {
+			if strings.HasPrefix(media.URL, "oss://") {
+				req.Header.Set("X-DashScope-OssResourceResolve", "enable")
+				break
+			}
+		}
+	}
 	req.Header.Set("X-DashScope-Async", "enable") // 阿里异步任务必须设置
 	return nil
 }
 
 func (a *TaskAdaptor) BuildRequestBody(c *gin.Context, info *relaycommon.RelayInfo) (io.Reader, error) {
+	if a.happyWan != nil {
+		body, err := common.Marshal(a.happyWan)
+		if err != nil {
+			return nil, err
+		}
+		return bytes.NewReader(body), nil
+	}
 	taskReq, err := relaycommon.GetTaskRequest(c)
 	if err != nil {
 		return nil, errors.Wrap(err, "get_task_request_failed")
@@ -628,6 +655,9 @@ func applyFlatMetadata(aliReq *AliVideoRequest, meta *AliMetadata) {
 // EstimateBilling 根据用户请求参数计算 OtherRatios（时长、分辨率等）。
 // 在 ValidateRequestAndSetAction 之后、价格计算之前调用。
 func (a *TaskAdaptor) EstimateBilling(c *gin.Context, info *relaycommon.RelayInfo) map[string]float64 {
+	if a.happyWan != nil {
+		return nil // An explicitly configured per-request price has no usage multipliers.
+	}
 	taskReq, err := relaycommon.GetTaskRequest(c)
 	if err != nil {
 		return nil
@@ -771,7 +801,7 @@ func (a *TaskAdaptor) GetChannelName() string {
 }
 
 // ParseTaskResult 解析任务结果
-func (a *TaskAdaptor) ParseTaskResult(_ *model.Task, _ *http.Response, respBody []byte) (*relaycommon.TaskInfo, error) {
+func (a *TaskAdaptor) ParseTaskResult(task *model.Task, _ *http.Response, respBody []byte) (*relaycommon.TaskInfo, error) {
 	var aliResp AliVideoResponse
 	if err := common.Unmarshal(respBody, &aliResp); err != nil {
 		return nil, errors.Wrap(err, "unmarshal task result failed")
@@ -791,6 +821,16 @@ func (a *TaskAdaptor) ParseTaskResult(_ *model.Task, _ *http.Response, respBody 
 		taskResult.Status = model.TaskStatusSuccess
 		// 阿里直接返回视频URL，不需要额外的代理端点
 		taskResult.Url = aliResp.Output.VideoURL
+		if task != nil && firstNonEmpty(task.Properties.UpstreamModelName, task.Properties.OriginModelName) == constant.HappyWanModel {
+			if aliResp.Usage == nil || aliResp.Usage.Duration <= 0 || aliResp.Usage.Duration > 2*happyWanMaxSeconds {
+				return nil, errors.New("HappyWan success response has invalid usage.duration")
+			}
+			taskResult.Resolution = fmt.Sprintf("%dP", aliResp.Usage.SR)
+			if !isHappyWanResolution(taskResult.Resolution) {
+				return nil, errors.New("HappyWan success response has invalid usage.SR")
+			}
+			taskResult.UsageFacts = map[string]any{"seconds": aliResp.Usage.Duration, "resolution": taskResult.Resolution}
+		}
 	case "FAILED", "CANCELED", "UNKNOWN":
 		taskResult.Status = model.TaskStatusFailure
 		if aliResp.Message != "" {
@@ -823,6 +863,12 @@ func (a *TaskAdaptor) ConvertToOpenAIVideo(task *model.Task) ([]byte, error) {
 
 	// 设置视频URL（核心字段）
 	openAIResp.SetMetadata("url", aliResp.Output.VideoURL)
+	if aliResp.Output.LastFrameURL != "" {
+		openAIResp.SetMetadata("last_frame_url", aliResp.Output.LastFrameURL)
+	}
+	if aliResp.Output.OutputFormat != "" {
+		openAIResp.SetMetadata("output_format", aliResp.Output.OutputFormat)
+	}
 
 	// 错误处理
 	if aliResp.Code != "" {

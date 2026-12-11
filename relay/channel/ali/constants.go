@@ -1,6 +1,9 @@
 package ali
 
+import "github.com/QuantumNous/new-api/constant"
+
 var ModelList = []string{
+	constant.HappyWanModel,
 	"qwen-turbo",
 	"qwen-plus",
 	"qwen-max",
