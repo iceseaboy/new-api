@@ -335,9 +335,7 @@ export function ChannelsTable() {
     !enableTagMode &&
     hasPermission(user, 'channel', 'write')
   const reorderActive = reorderEnabled && canReorder
-  useEffect(() => {
-    if (!canReorder) setReorderEnabled(false)
-  }, [canReorder])
+  if (!canReorder && reorderEnabled) setReorderEnabled(false)
   const reorderScope = JSON.stringify([
     viewMode,
     reorderActive,
@@ -355,7 +353,7 @@ export function ChannelsTable() {
     scope: reorderScope,
     enabled: reorderActive,
   })
-  const drag = useChannelPriorityDrag({
+  const { root, ...drag } = useChannelPriorityDrag({
     items: channels,
     desc: sortDesc,
     enabled: reorderActive && !priorityOrder.saving && !isFetching,
@@ -518,7 +516,7 @@ export function ChannelsTable() {
         channels={channels}
       />
       <div
-        ref={drag.root}
+        ref={root}
         role='region'
         aria-label={t('Channels')}
         {...drag.rootEvents}
