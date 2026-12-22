@@ -17,6 +17,11 @@ const deepSeekFlashExpr = deepSeekPeak + ` ? tier("peak", p * 0.3 + cr * 0.006 +
 var builtinBillingExpr = map[string]string{
 	// Beijing price per total input + output video second, converted at 6.8 CNY/USD.
 	constant.HappyWanModel: `u("resolution") == "480P" ? tier("480P", u("seconds") * 0.04411764705882353) : u("resolution") == "720P" ? tier("720P", u("seconds") * 0.08823529411764706) : tier("1080P", u("seconds") * 0.17647058823529413)`,
+	// QwenCloud Singapore (International), USD per processed audio second
+	// for Flash and per recognized speech second for Filetrans.
+	// https://docs.qwencloud.com/developer-guides/getting-started/model-prices
+	"qwen-audio-3.0-asr-flash":           `tier("base", u("seconds") * 0.000035)`,
+	"qwen-audio-3.0-asr-flash-filetrans": `tier("base", u("seconds") * 0.000035)`,
 	// https://developers.openai.com/api/docs/pricing (Standard, 2026-09-09).
 	// The Images API reports image output in output_tokens, normalized to c.
 	"gpt-image-2":            `tier("standard", p * 5 + cr * 1.25 + img * 8 + img_cr * 2 + c * 30)`,
